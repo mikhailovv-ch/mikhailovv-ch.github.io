@@ -1,0 +1,8 @@
+# Настоящий файл: ~/.config/zarisovki/config.toml
+channel = "@mikhailovv_ch"
+bot_username = "your_bot"
+site_url = "https://mikhailovv-ch.github.io"
+crf = 23
+max_side = 1280
+max_fps = 30
+preset = "veryfast"

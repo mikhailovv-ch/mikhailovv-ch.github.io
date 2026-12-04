@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+config.toml
+*.zip
+.DS_Store
