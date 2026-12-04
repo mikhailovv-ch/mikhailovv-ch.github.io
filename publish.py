@@ -266,6 +266,23 @@ def check_bot(config, token, require_app=False):
     print(f"Telegram: @{me['username']}, канал «{chat.get('title', '')}», право публикации есть.")
 
 
+
+def check_site(config):
+    base = config['site_url'].rstrip('/')
+    try:
+        with urllib.request.urlopen(base + '/app.html', timeout=20) as response:
+            body = response.read(65536).decode('utf-8')
+        if '<!-- zarisovki:mini-app -->' not in body:
+            raise Error('По адресу app.html опубликован другой файл. Проверьте источник GitHub Pages: GitHub Actions.')
+        with urllib.request.urlopen(base + '/catalog.json', timeout=20) as response:
+            catalog = json.load(response)
+        if not isinstance(catalog, list):
+            raise Error('Некорректный каталог сайта.')
+    except (OSError, ValueError):
+        raise Error('Mini App или каталог сайта недоступны. В Settings → Pages выберите Source: GitHub Actions и дождитесь развёртывания.') from None
+    print('Сайт: Mini App и каталог доступны по правильным адресам.')
+
+
 def setup():
     CONFIG.mkdir(parents=True, exist_ok=True)
     CONFIG.chmod(0o700)
@@ -430,6 +447,8 @@ def publish(args):
             return
         token = token_value()
         check_bot(config, token, require_app=bool(web))
+        if web:
+            check_site(config)
         video = prepare_video(preview, config, args.no_compress)
         parts = plan(text, video, cover, markup)
         print(f'Сообщений в канал: {len(parts)}. Текст отправляется буквально, без разметки Markdown/HTML.')
@@ -535,7 +554,9 @@ def main():
         if args.setup:
             setup()
         elif args.check:
-            check_bot(load_config(), token_value(), require_app=True)
+            config = load_config()
+            check_bot(config, token_value(), require_app=True)
+            check_site(config)
         elif args.source:
             if args.wait < 0 or (args.resolve_message is not None and args.resolve_message < 1):
                 raise Error('Некорректное время ожидания или ID сообщения.')

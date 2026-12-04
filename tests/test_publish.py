@@ -130,6 +130,20 @@ class PublicationTests(unittest.TestCase):
             self.assertEqual(p.load_json(path)['sending'], 0)
 
 
+class SiteChecks(unittest.TestCase):
+    def test_wrong_pages_source_is_rejected(self):
+        with patch.object(p.urllib.request, 'urlopen', side_effect=OSError('404')), self.assertRaises(p.Error):
+            p.check_site({'site_url': 'https://example.com'})
+
+    def test_unrelated_html_is_not_accepted(self):
+        with patch.object(p.urllib.request, 'urlopen', return_value=io.BytesIO(b'<html>README</html>')), self.assertRaises(p.Error):
+            p.check_site({'site_url': 'https://example.com'})
+
+    def test_correct_app_and_catalog(self):
+        with patch.object(p.urllib.request, 'urlopen', side_effect=[io.BytesIO(b'<!-- zarisovki:mini-app -->'), io.BytesIO(b'[]')]):
+            p.check_site({'site_url': 'https://example.com'})
+
+
 class GitIntegrationTests(unittest.TestCase):
     def test_real_git_pipeline_and_repeat_does_not_resend(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -157,7 +171,7 @@ class GitIntegrationTests(unittest.TestCase):
             with patch.object(p, 'ROOT', root), patch.object(p, 'DATA', Path(tmp) / 'state'), \
                  patch.object(p, 'load_config', return_value=cfg), \
                  patch.object(p, 'token_value', return_value='hidden'), \
-                 patch.object(p, 'check_bot'), patch.object(p, 'wait_site') as wait, \
+                 patch.object(p, 'check_bot'), patch.object(p, 'check_site'), patch.object(p, 'wait_site') as wait, \
                  patch.object(p, 'api', return_value={'message_id': 15}) as api:
                 p.publish(args(source))
                 p.publish(args(source))

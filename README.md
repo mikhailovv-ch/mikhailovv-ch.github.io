@@ -26,7 +26,7 @@ python3 publish.py --setup
 2. Добавьте его в `@mikhailovv_ch` администратором с правом публикации. Иные права не нужны.
 3. Выполните `python3 publish.py --setup`. Токен вводится скрыто прямо в Termux, не в чат и не в командную строку.
 4. В BotFather выберите бота через `/mybots` и настройте **Main Mini App** на `https://mikhailovv-ch.github.io/app.html`. Обычно это Bot Settings → Configure Mini App → Enable Mini App; названия пунктов могут меняться.
-5. `python3 publish.py --check` проверит токен, канал, право публикации и наличие Main Mini App. Правильность адреса и открытие проверяются на реальном посте.
+5. `python3 publish.py --check` проверит токен, канал, право публикации, наличие Main Mini App и доступность файлов сайта по правильным адресам. Правильность адреса и открытие проверяются на реальном посте.
 
 Токен хранится в `~/.config/zarisovki/telegram-token` с правами `600`, настройки — рядом в `config.toml`. В Git они не попадают.
 
