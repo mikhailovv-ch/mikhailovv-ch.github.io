@@ -1,0 +1,17 @@
+{
+  "title": "Светлячки · тест",
+  "date": "2026-12-04T21:17:12.030140+00:00",
+  "identity": "e5ce8ff916d66448c04293d84128be05a28181c5440b228bf0eb4c827f095148",
+  "buttons": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Открыть зарисовку",
+          "url": "https://t.me/mikhailovv_ch_bot?startapp=sketch-e5ce8ff916d6"
+        }
+      ]
+    ]
+  },
+  "messages": [],
+  "site": "https://mikhailovv-ch.github.io/sketches/sketch-e5ce8ff916d6/"
+}
