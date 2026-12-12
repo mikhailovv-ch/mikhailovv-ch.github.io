@@ -178,7 +178,7 @@ def read_post(files, args):
 def buttons(args, config, slug, has_web):
     result = []
     if has_web:
-        result.append([{'text': args.button, 'url': f"https://t.me/{config['bot_username']}?startapp={slug}"}])
+        result.append([{'text': args.button, 'url': f"https://t.me/{config['bot_username']}?startapp={slug}", 'style': 'primary'}])
     for spec in args.link:
         label, sep, url = spec.partition('=')
         if not sep or not label.strip() or urllib.parse.urlparse(url).scheme != 'https' or not urllib.parse.urlparse(url).netloc:

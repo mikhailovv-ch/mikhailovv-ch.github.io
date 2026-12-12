@@ -7,7 +7,8 @@
       [
         {
           "text": "Открыть зарисовку",
-          "url": "https://t.me/mikhailovv_ch_bot?startapp=vrode-nedavno"
+          "url": "https://t.me/mikhailovv_ch_bot?startapp=vrode-nedavno",
+          "style": "primary"
         }
       ],
       [
