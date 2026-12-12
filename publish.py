@@ -313,9 +313,9 @@ def discussion_link(config, token, chat, post_id, timeout=20):
             if matched:
                 save_json(state_path, {'offset': offset}, private=True)
                 if group.get('username'):
-                    return f"https://t.me/{group['username']}/{msg['message_id']}"
+                    return f"https://t.me/{group['username']}/{msg['message_id']}?thread={msg['message_id']}"
                 internal = abs(int(group['id'])) - 10 ** 12
-                return f"https://t.me/c/{internal}/{msg['message_id']}"
+                return f"https://t.me/c/{internal}/{msg['message_id']}?thread={msg['message_id']}"
         save_json(state_path, {'offset': offset}, private=True)
         time.sleep(1)
     return None
