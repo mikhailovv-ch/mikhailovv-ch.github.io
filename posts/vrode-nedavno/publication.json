@@ -1,0 +1,17 @@
+{
+  "title": "Вроде недавно",
+  "date": "2026-12-12T19:07:06.348574+00:00",
+  "identity": "215fe798cedebd905e9eab8b8b45773650e750cbfc2a9c856bf6bba5adf982b2",
+  "buttons": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Открыть зарисовку",
+          "url": "https://t.me/mikhailovv_ch_bot?startapp=vrode-nedavno"
+        }
+      ]
+    ]
+  },
+  "messages": [],
+  "site": "https://mikhailovv-ch.github.io/sketches/vrode-nedavno/"
+}
