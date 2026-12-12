@@ -274,6 +274,8 @@ def discussion_group(config, token, chat):
         return None
     try:
         group = api(token, 'getChat', {'chat_id': linked})
+        if not isinstance(group, dict) or 'id' not in group:
+            return None
         member = api(token, 'getChatMember', {'chat_id': group['id'], 'user_id': api(token, 'getMe', {})['id']})
     except Rejected:
         return None
@@ -602,7 +604,7 @@ def publish(args):
             url = config['site_url'].rstrip('/') + f'/sketches/{slug}/release.txt'
             wait_site(url, identity, args.wait)
         send_parts(parts, state, state_path, config, token)
-        if chat.get('linked_chat_id'):
+        if isinstance(chat, dict) and chat.get('linked_chat_id'):
             markup = attach_comments(config, token, chat, state['messages'][0], markup)
         # Save a public receipt for recovery on another device. No token or local path.
         record = load_json(postdir / 'publication.json')
