@@ -264,6 +264,75 @@ def check_bot(config, token, require_app=False):
     if member.get('status') != 'administrator' or not member.get('can_post_messages'):
         raise Error('Добавьте бота администратором канала с правом публикации.')
     print(f"Telegram: @{me['username']}, канал «{chat.get('title', '')}», право публикации есть.")
+    return chat
+
+
+def discussion_group(config, token, chat):
+    """Группа обсуждения канала, если бот добавлен в неё администратором."""
+    linked = chat.get('linked_chat_id')
+    if not linked:
+        return None
+    try:
+        group = api(token, 'getChat', {'chat_id': linked})
+        member = api(token, 'getChatMember', {'chat_id': group['id'], 'user_id': api(token, 'getMe', {})['id']})
+    except Rejected:
+        return None
+    if member.get('status') not in {'administrator', 'creator'}:
+        return None
+    return group
+
+
+def check_comments(config, token, chat):
+    group = discussion_group(config, token, chat)
+    if not group:
+        print('Комментарии: бот не добавлен администратором в группу обсуждения — кнопка добавляться не будет.')
+        return
+    print(f"Комментарии: группа «{group.get('title', '')}», бот администратор — кнопка добавляется.")
+    if api(token, 'getWebhookInfo', {}).get('url'):
+        print('Внимание: у бота установлен webhook, getUpdates не работает. Удалите webhook, иначе кнопка комментариев не появится.')
+
+
+def discussion_link(config, token, chat, post_id, timeout=20):
+    """Ссылка на тред поста в группе обсуждения (через автофорвард в getUpdates)."""
+    group = discussion_group(config, token, chat)
+    if not group:
+        return None
+    state_path = DATA / 'updates.json'
+    offset = int(load_json(state_path, {'offset': 0}).get('offset', 0))
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        updates = api(token, 'getUpdates', {'offset': offset, 'timeout': 0, 'allowed_updates': ['message']})
+        for update in updates:
+            offset = update['update_id'] + 1
+            msg = update.get('message') or {}
+            if not msg.get('is_automatic_forward'):
+                continue
+            origin = msg.get('forward_origin') or {}
+            matched = (origin.get('chat', {}).get('id') == chat['id'] and origin.get('message_id') == post_id)
+            matched = matched or (msg.get('forward_from_chat', {}).get('id') == chat['id'] and msg.get('forward_from_message_id') == post_id)
+            if matched:
+                save_json(state_path, {'offset': offset}, private=True)
+                if group.get('username'):
+                    return f"https://t.me/{group['username']}/{msg['message_id']}"
+                internal = abs(int(group['id'])) - 10 ** 12
+                return f"https://t.me/c/{internal}/{msg['message_id']}"
+        save_json(state_path, {'offset': offset}, private=True)
+        time.sleep(1)
+    return None
+
+
+def attach_comments(config, token, chat, post_id, markup):
+    """Добавляет кнопку комментариев к уже отправленному посту."""
+    url = discussion_link(config, token, chat, post_id)
+    if not url:
+        print('Комментарии: не дождался автофорварда в группе — кнопку не добавляю.')
+        return markup
+    keyboard = list((markup or {}).get('inline_keyboard') or [])
+    keyboard.append([{'text': 'Комментарии', 'url': url}])
+    result = {'inline_keyboard': keyboard}
+    api(token, 'editMessageReplyMarkup', {'chat_id': config['channel'], 'message_id': post_id, 'reply_markup': result})
+    print('Комментарии: кнопка добавлена.')
+    return result
 
 
 
@@ -314,6 +383,28 @@ def setup():
     print(site.rstrip('/') + '/app.html')
     print('BotFather → /mybots → ваш бот → Bot Settings → Configure Mini App → Enable Mini App.')
     print('Названия пунктов могут отличаться. После настройки проверьте ссылку на реальной зарисовке.')
+
+
+def site_cover(cover, target):
+    """Лёгкая обложка для сайта: крупный PNG/JPEG пережимается в JPEG через ffmpeg."""
+    if cover.suffix.lower() not in {'.png', '.jpg', '.jpeg'}:
+        shutil.copyfile(cover, target / cover.name)
+        return cover.name
+    name = cover.name
+    if cover.stat().st_size > 200 * 1024:
+        out = target / 'cover.jpg'
+        try:
+            run('ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', str(cover),
+                '-vf', "scale='min(1000,iw)':-2", '-q:v', '4', str(out))
+            if out.stat().st_size:
+                name = out.name
+            else:
+                raise Error('Пустая обложка.')
+        except (Error, OSError):
+            out.unlink(missing_ok=True)
+    if name == cover.name:
+        shutil.copyfile(cover, target / cover.name)
+    return name
 
 
 def prepare_video(source, config, passthrough=False):
@@ -446,7 +537,7 @@ def publish(args):
             print('Эта публикация уже отправлена:', ', '.join(map(str, state['messages'])))
             return
         token = token_value()
-        check_bot(config, token, require_app=bool(web))
+        chat = check_bot(config, token, require_app=bool(web))
         if web:
             check_site(config)
         video = prepare_video(preview, config, args.no_compress)
@@ -495,8 +586,7 @@ def publish(args):
                 (target / 'release.txt').write_text(identity + '\n')
                 entry = {'title': title, 'date': state['date'], 'path': f'sketches/{slug}/'}
                 if cover:
-                    shutil.copyfile(cover, target / cover.name)
-                    entry['cover'] = f'sketches/{slug}/{cover.name}'
+                    entry['cover'] = f'sketches/{slug}/' + site_cover(cover, target)
                 catalog = load_json(ROOT / 'site/catalog.json', [])
                 save_json(ROOT / 'site/catalog.json', [entry] + catalog)
                 record['site'] = config['site_url'].rstrip('/') + '/' + entry['path']
@@ -512,9 +602,12 @@ def publish(args):
             url = config['site_url'].rstrip('/') + f'/sketches/{slug}/release.txt'
             wait_site(url, identity, args.wait)
         send_parts(parts, state, state_path, config, token)
+        if chat.get('linked_chat_id'):
+            markup = attach_comments(config, token, chat, state['messages'][0], markup)
         # Save a public receipt for recovery on another device. No token or local path.
         record = load_json(postdir / 'publication.json')
         record['messages'] = state['messages']
+        record['buttons'] = markup
         record['complete'] = True
         save_json(postdir / 'publication.json', record)
         commit_paths([f'posts/{slug}/publication.json'], f'Record Telegram publication: {slug}')
@@ -555,7 +648,9 @@ def main():
             setup()
         elif args.check:
             config = load_config()
-            check_bot(config, token_value(), require_app=True)
+            token = token_value()
+            chat = check_bot(config, token, require_app=True)
+            check_comments(config, token, chat)
             check_site(config)
         elif args.source:
             if args.wait < 0 or (args.resolve_message is not None and args.resolve_message < 1):

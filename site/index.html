@@ -1,12 +1,31 @@
 <!doctype html>
 <!-- zarisovki:site -->
 <html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="description" content="Зарисовки — личный авторский канал. Игры, истории, анимации и небольшие миры, к которым можно прикоснуться.">
 <title>Зарисовки</title><link rel="stylesheet" href="style.css">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head><body><main>
 <header class="masthead"><a class="brand" href="./">Зарисовки</a><a href="https://t.me/mikhailovv_ch">Канал в Telegram</a></header>
-<section class="hero"><h1>Зарисовки</h1><p class="intro">Истории, в которых можно задержаться.<br>Миры, к которым можно прикоснуться.</p><p class="muted">Личный авторский канал: интерактивное искусство, игры, анимации и маленькие эксперименты.</p></section>
+<section class="hero"><h1>Зарисовки</h1><p class="intro">Истории, в которых можно задержаться.<br>Миры, к которым можно прикоснуться.</p></section>
 <section aria-labelledby="collection"><div class="section-head"><h2 id="collection">Коллекция</h2></div><div id="catalog" class="grid" aria-live="polite"><p class="empty">Загружаем коллекцию…</p></div><noscript><p>Произведения публикуются в <a href="https://t.me/mikhailovv_ch">Telegram-канале</a>.</p></noscript></section>
 <footer>Здесь остаются зарисовки. Новые публикации — <a href="https://t.me/mikhailovv_ch">в Telegram</a>.</footer>
-</main><script src="catalog.js" defer></script></body></html>
+</main><script>
+(() => {
+  const tg = window.Telegram?.WebApp;
+  tg?.ready(); tg?.expand();
+  const params = new URLSearchParams(location.search + '&' + location.hash.replace(/^#/, ''));
+  const slug = params.get('tgWebAppStartParam') || params.get('startapp') || params.get('sketch');
+  if (slug && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug)) {
+    location.replace('sketches/' + slug + '/');
+    return;
+  }
+  const theme = tg?.themeParams || {};
+  const root = document.documentElement;
+  const name = {bg_color: '--paper', text_color: '--ink', hint_color: '--muted', link_color: '--accent', section_separator_color: '--line'};
+  for (const [key, variable] of Object.entries(name)) {
+    if (theme[key]) root.style.setProperty(variable, theme[key]);
+  }
+  if (tg?.colorScheme) root.dataset.theme = tg.colorScheme;
+})();
+</script><script src="catalog.js" defer></script></body></html>

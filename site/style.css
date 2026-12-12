@@ -1,1 +1,38 @@
-:root{color-scheme:dark;--paper:#11131b;--ink:#f0f2f8;--muted:#a6aabe;--accent:#b4afff}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:18px/1.6 system-ui,sans-serif}a{color:inherit;text-underline-offset:.25em}a:hover{color:var(--accent)}main{max-width:1000px;margin:auto;padding:36px 26px 72px}.masthead{display:flex;justify-content:space-between;gap:20px;border-bottom:1px solid #343747;padding-bottom:20px;font-size:1rem}.brand{font-weight:650;text-decoration:none}.hero{padding:76px 0 54px;max-width:760px}h1{font-family:Georgia,serif;font-size:clamp(3.8rem,12vw,7rem);font-weight:400;letter-spacing:-.065em;line-height:1.05;margin:0 0 30px}.intro{font-size:clamp(1.2rem,3vw,1.6rem);max-width:650px}.muted,time{color:var(--muted)}.section-head{display:flex;align-items:baseline;gap:20px;border-bottom:1px solid #343747}h2{font-size:1.3rem;font-weight:500}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:28px;padding:30px 0}.sketch{display:flex;flex-direction:column;gap:10px;padding-bottom:22px;border-bottom:1px solid #343747}.sketch img{width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:8px}.sketch h3{font:400 1.7rem/1.25 Georgia,serif;margin:8px 0}.sketch p{margin:0}.sketch time{font-size:.9rem}.empty{padding:28px 0;color:var(--muted)}footer{margin-top:60px;border-top:1px solid #343747;padding-top:24px;color:var(--muted);font-size:1rem}a:focus-visible{outline-offset:6px}@media(prefers-reduced-motion:no-preference){a{transition:color .15s}}
+:root{color-scheme:dark;--paper:#11131b;--ink:#f0f2f8;--muted:#a6aabe;--accent:#b4afff;--line:#2c2f3d}
+html[data-theme=light]{color-scheme:light;--paper:#fff;--ink:#16181f;--muted:#6d7180;--accent:#4b56c9;--line:#e4e6ee}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.55 system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-underline-offset:.25em}
+a:hover{color:var(--accent)}
+main{max-width:1080px;margin:auto;padding:26px 20px 64px}
+.masthead{display:flex;justify-content:space-between;gap:16px;align-items:baseline;border-bottom:1px solid var(--line);padding-bottom:16px;font-size:.95rem}
+.brand{font-weight:650;text-decoration:none}
+.masthead a:last-child{color:var(--muted);text-decoration:none}
+.masthead a:last-child:hover{color:var(--accent)}
+.hero{padding:40px 0 30px;max-width:720px}
+h1{font-family:Georgia,serif;font-size:clamp(2.4rem,8vw,4.4rem);font-weight:400;letter-spacing:-.055em;line-height:1.05;margin:0 0 18px}
+.intro{font-size:clamp(1.05rem,2.6vw,1.35rem);margin:0;color:var(--muted)}
+.section-head{display:flex;align-items:baseline;gap:16px;border-bottom:1px solid var(--line)}
+h2{font-size:.8rem;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:0 0 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:26px 20px;padding:24px 0}
+.sketch{display:flex;flex-direction:column;gap:12px;text-decoration:none;min-width:0}
+.sketch img,.sketch .no-cover{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;background:linear-gradient(135deg,#1d2030,#2a2e42)}
+html[data-theme=light] .sketch img,html[data-theme=light] .sketch .no-cover{background:linear-gradient(135deg,#eceef6,#dfe2ee)}
+.sketch.feature{grid-column:1/-1;gap:14px}
+.sketch.feature img,.sketch.feature .no-cover{aspect-ratio:16/9;border-radius:16px}
+.sketch .meta{display:flex;flex-direction:column;gap:4px;min-width:0}
+.sketch .title{font-family:Georgia,serif;font-size:1.12rem;line-height:1.25;overflow-wrap:anywhere}
+.sketch.feature .title{font-size:clamp(1.45rem,4vw,2rem)}
+.sketch time{color:var(--muted);font-size:.85rem}
+.empty{padding:28px 0;color:var(--muted)}
+footer{margin-top:48px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:.95rem}
+a:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}
+@media(max-width:620px){
+  main{padding:18px 16px 48px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 12px;padding:18px 0}
+  .sketch .title{font-size:1rem}
+  .sketch.feature .title{font-size:1.5rem}
+  .hero{padding:28px 0 22px}
+  .masthead{font-size:.85rem}
+}
+@media(prefers-reduced-motion:no-preference){a,img{transition:color .15s,opacity .15s}.sketch:hover img{opacity:.92}}

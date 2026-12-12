@@ -4,7 +4,8 @@
 <body><p id="status">Открываем зарисовку…</p><script>
 const app = window.Telegram?.WebApp;
 app?.ready(); app?.expand();
-const slug = app?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tgWebAppStartParam') || new URLSearchParams(location.search).get('sketch');
+const params = new URLSearchParams(location.search + '&' + location.hash.replace(/^#/, ''));
+const slug = params.get('tgWebAppStartParam') || params.get('startapp') || params.get('sketch');
 if (slug && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug)) {
   const frame = document.createElement('iframe');
   frame.title = 'Интерактивная зарисовка';
@@ -13,7 +14,6 @@ if (slug && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(slug)) {
   frame.src = 'sketches/' + encodeURIComponent(slug) + '/';
   document.body.replaceChildren(frame);
 } else {
-  const a = document.createElement('a'); a.href = './'; a.textContent = 'Открыть коллекцию зарисовок';
-  document.querySelector('#status').replaceChildren(a);
+  location.replace('./');
 }
 </script></body></html>

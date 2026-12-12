@@ -9,23 +9,39 @@ fetch('catalog.json', {cache: 'no-cache'}).then(r => {
     empty.className = 'empty';
     empty.textContent = 'Первая зарисовка скоро появится здесь.';
     root.append(empty);
+    return;
   }
-  for (const item of items) {
-    const article = document.createElement('article');
-    article.className = 'sketch';
+  items.forEach((item, index) => {
+    const link = document.createElement('a');
+    link.className = 'sketch' + (index === 0 ? ' feature' : '');
+    link.href = item.path;
+
     if (item.cover) {
       const img = document.createElement('img');
-      img.src = item.cover; img.alt = ''; img.loading = 'lazy';
-      article.append(img);
+      img.src = item.cover;
+      img.alt = '';
+      img.loading = index === 0 ? 'eager' : 'lazy';
+      img.decoding = 'async';
+      link.append(img);
+    } else {
+      const blank = document.createElement('span');
+      blank.className = 'no-cover';
+      blank.setAttribute('aria-hidden', 'true');
+      link.append(blank);
     }
+
+    const meta = document.createElement('span');
+    meta.className = 'meta';
     const time = document.createElement('time');
     time.dateTime = item.date;
-    time.textContent = new Date(item.date).toLocaleDateString('ru-RU');
-    const heading = document.createElement('h3');
-    const link = document.createElement('a');
-    link.href = item.path; link.textContent = item.title;
-    heading.append(link); article.append(time, heading); root.append(article);
-  }
+    time.textContent = new Date(item.date).toLocaleDateString('ru-RU', {day: 'numeric', month: 'long', year: 'numeric'});
+    const heading = document.createElement('span');
+    heading.className = 'title';
+    heading.textContent = item.title;
+    meta.append(heading, time);
+    link.append(meta);
+    root.append(link);
+  });
 }).catch(() => {
   document.querySelector('#catalog').textContent = 'Не удалось загрузить коллекцию. Попробуйте обновить страницу.';
 });
