@@ -20,20 +20,25 @@ def render_catalog(items):
         return '<p class="empty">Каталог пока пуст.</p>'
 
     rows = []
-    for item in items:
+    for index, item in enumerate(items):
         title = escape(item["title"])
         path = escape(item["path"])
         date = datetime.fromisoformat(item["date"]).date()
         label = f"{date.day} {MONTHS[date.month - 1]} {date.year}"
         cover = item.get("cover")
-        thumbnail = f'<img src="{escape(cover)}" alt="" loading="lazy">' if cover else ""
+        card_class = ' class="feature"' if index == 0 else ""
+        loading = "eager" if index == 0 else "lazy"
+        if cover:
+            thumbnail = f'<img src="{escape(cover)}" alt="" loading="{loading}" decoding="async">'
+        else:
+            thumbnail = '<span class="no-cover" aria-hidden="true"></span>'
         rows.append(
-            f'<li><a class="work" href="{path}"><span>'
-            f'<span class="work-title">{title}</span>'
+            f'<li{card_class}><a class="sketch" href="{path}">{thumbnail}<span class="meta">'
+            f'<span class="title">{title}</span>'
             f'<time datetime="{date.isoformat()}">{label}</time>'
-            f'</span>{thumbnail}</a></li>'
+            f'</span></a></li>'
         )
-    return '<ul class="catalog" role="list">\n' + "\n".join(rows) + "\n</ul>"
+    return '<ul class="grid" role="list">\n' + "\n".join(rows) + "\n</ul>"
 
 
 def build_pages(source, destination):
