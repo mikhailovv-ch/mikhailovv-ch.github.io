@@ -32,3 +32,7 @@ a:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius
   .hero{padding:28px 0 22px}
 }
 @media(prefers-reduced-motion:no-preference){a,img{transition:color .15s,opacity .15s}.sketch:hover img{opacity:.92}}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme]){color-scheme:light;--paper:#fff;--ink:#16181f;--muted:#6d7180;--accent:#4b56c9;--line:#e4e6ee}
+  :root:not([data-theme]) .sketch img,:root:not([data-theme]) .sketch .no-cover{background:linear-gradient(135deg,#eceef6,#dfe2ee)}
+}
