@@ -1,5 +1,5 @@
 # Настоящий файл: ~/.config/zarisovki/config.toml
-channel = "@mikhailovv_ch"
+channel = "@your_channel"
 bot_username = "your_bot"
 site_url = "https://mikhailovv-ch.github.io"
 crf = 23
