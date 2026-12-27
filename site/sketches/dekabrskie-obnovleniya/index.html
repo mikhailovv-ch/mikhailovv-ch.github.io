@@ -818,7 +818,8 @@ function startDialogue(list, onDone, onIndex) {
   if (dlg.onIndex) dlg.onIndex(0, list[0]);
 }
 function curLineTotal(l) { return l.lines.join('').length + l.lines.length; }
-function dlgHold(cur) { return Math.max(1.75, cur.hold !== undefined ? cur.hold : cur.lines.join('').length * 0.04 + 0.75); }
+const DLG_HOLD_MULT = 1.6; // «медленно читаю»: пауза после допечатки до автоперехода x2
+function dlgHold(cur) { return Math.max(1.75, cur.hold !== undefined ? cur.hold : cur.lines.join('').length * 0.04 + 0.75) * DLG_HOLD_MULT; }
 function advanceDialogue() {
   if (!dlg.active) return;
   const cur = dlg.list[dlg.idx];
@@ -1134,7 +1135,7 @@ const A2 = {
   shots: [], eb: [], hammers: [], refl: [], drops: [], floaters: [],
   banterT: 2.0, banterIdx: 0, ctxLineCd: 0, creditLineCd: 0, portalLineCd: 0, shieldLineCd: 0, vpnCd: 0,
   say: null, // {speaker, lines, t, dur, col}
-  creditT: 5, creditPrice: 20,
+  creditT: 10, creditPrice: 20,
   shieldRot: 0, shieldDown: 0, portal: { open: false, timer: 0, side: 1, x: 0, y: 0, flash: 0 },
   ambientT: 2, tl: null, outroDur: 0, outroKind: '',
   pillarY: -120, pillarV: 0, pillarLand: false,
@@ -2009,7 +2010,7 @@ function updateFight(dt) {
   // Проверка исходов
   if (G.limit <= 0.05) {
     G.limit = 0;
-    A2.phase = 'credit'; A2.creditT = 5.0;
+    A2.phase = 'credit'; A2.creditT = 10.0;
     A2.creditPrice = [20, 50, 200, 200][Math.min(G.loans, 3)];
     A2.shots = []; A2.drops = [];
     AudioSys.setMusic('tension', { force: true });
@@ -2367,7 +2368,7 @@ function drawCreditOverlay() {
   text('Продолжить диалог?', CX, y + 32, PAL.ice, 8, 'center');
 
   const num = String(Math.max(0, Math.ceil(A2.creditT)));
-  text(num, CX, y + 46, A2.creditT < 2.5 ? PAL.red : PAL.gold, 16, 'center');
+  text(num, CX, y + 46, A2.creditT < 5 ? PAL.red : PAL.gold, 16, 'center');
 
   btn('buyCredit', x + 10, y + 72, w - 20, 30, (hv) => {
     drawButton(x + 10, y + 72, w - 20, 30, 'Взять микрокредит $' + A2.creditPrice, { fill: hv ? '#ffe294' : PAL.gold });
