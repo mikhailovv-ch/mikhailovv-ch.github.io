@@ -43,6 +43,12 @@ class Error(Exception):
 class Rejected(Error):
     """Telegram explicitly rejected this request; retry is safe."""
 
+    def __init__(self, message, *, code=None, not_modified=False, retry_after=None):
+        super().__init__(message)
+        self.code = code
+        self.not_modified = not_modified
+        self.retry_after = retry_after
+
 
 class Uncertain(Error):
     """May have reached Telegram. Never automatically resend."""
@@ -214,12 +220,16 @@ def api(token, method, fields, upload=None):
             result = {}
         if 400 <= e.code < 500 and result.get('ok') is False:
             # Do not include arbitrary response text: tokens must never be logged.
-            raise Rejected(f'Telegram отклонил {method}: HTTP {e.code}. Проверьте права, формат и лимиты; для 429 подождите.') from None
+            raise Rejected(f'Telegram отклонил {method}: HTTP {e.code}.', code=e.code,
+                           not_modified='message is not modified' in str(result.get('description', '')).lower(),
+                           retry_after=(result.get('parameters') or {}).get('retry_after')) from None
         raise Uncertain(f'Нет достоверного ответа Telegram для {method}.') from None
     except (OSError, ValueError):
         raise Uncertain(f'Связь с Telegram прервалась при {method}.') from None
     if result.get('ok') is not True:
-        raise Rejected(f'Telegram отклонил {method}.')
+        raise Rejected(f'Telegram отклонил {method}.', code=result.get('error_code'),
+                       not_modified='message is not modified' in str(result.get('description', '')).lower(),
+                       retry_after=(result.get('parameters') or {}).get('retry_after'))
     return result['result']
 
 
@@ -294,47 +304,108 @@ def check_comments(config, token, chat):
         print('Внимание: у бота установлен webhook, getUpdates не работает. Удалите webhook, иначе кнопка комментариев не появится.')
 
 
+def collect_discussions(token, chat, group):
+    """Persist ALL observed thread mappings before acknowledging their updates."""
+    path = DATA / 'updates.json'
+    data = load_json(path, {'offset': 0})
+    offset = int(data.get('offset', 0))
+    discussions = data.setdefault('discussions', {})
+    updates = api(token, 'getUpdates', {'offset': offset, 'timeout': 0, 'allowed_updates': ['message']})
+    for update in updates:
+        msg = update.get('message') or {}
+        if msg.get('is_automatic_forward') and msg.get('chat', {}).get('id') == group['id']:
+            origin = msg.get('forward_origin') or {}
+            channel_id = origin.get('chat', {}).get('id') or msg.get('forward_from_chat', {}).get('id')
+            post_id = origin.get('message_id') or msg.get('forward_from_message_id')
+            if channel_id == chat['id'] and isinstance(post_id, int):
+                discussions[f'{channel_id}:{post_id}'] = {'group_id': group['id'], 'message_id': msg['message_id']}
+        offset = max(offset, update['update_id'] + 1)
+    data['offset'] = offset
+    save_json(path, data, private=True)
+    return discussions
+
+
+def prime_comments(config, token, chat):
+    # Subscribe to messages BEFORE sending: allowed_updates is not retroactive.
+    if not chat.get('linked_chat_id'):
+        return
+    try:
+        group = discussion_group(config, token, chat)
+        if group and not api(token, 'getWebhookInfo', {}).get('url'):
+            collect_discussions(token, chat, group)
+    except Error as error:
+        print(f'Комментарии: подготовка отложена ({error}). Повтор после отправки.')
+
+
 def discussion_link(config, token, chat, post_id, timeout=20):
-    """Ссылка на тред поста в группе обсуждения (через автофорвард в getUpdates)."""
     group = discussion_group(config, token, chat)
     if not group:
         return None
-    state_path = DATA / 'updates.json'
-    offset = int(load_json(state_path, {'offset': 0}).get('offset', 0))
+    key = f"{chat['id']}:{post_id}"
+    data = load_json(DATA / 'updates.json', {})
     deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline:
-        updates = api(token, 'getUpdates', {'offset': offset, 'timeout': 0, 'allowed_updates': ['message']})
-        for update in updates:
-            offset = update['update_id'] + 1
-            msg = update.get('message') or {}
-            if not msg.get('is_automatic_forward'):
-                continue
-            origin = msg.get('forward_origin') or {}
-            matched = (origin.get('chat', {}).get('id') == chat['id'] and origin.get('message_id') == post_id)
-            matched = matched or (msg.get('forward_from_chat', {}).get('id') == chat['id'] and msg.get('forward_from_message_id') == post_id)
-            if matched:
-                save_json(state_path, {'offset': offset}, private=True)
-                if group.get('username'):
-                    return f"https://t.me/{group['username']}/{msg['message_id']}?thread={msg['message_id']}"
-                internal = abs(int(group['id'])) - 10 ** 12
-                return f"https://t.me/c/{internal}/{msg['message_id']}?thread={msg['message_id']}"
-        save_json(state_path, {'offset': offset}, private=True)
-        time.sleep(1)
-    return None
+    while True:
+        thread = data.get('discussions', {}).get(key)
+        if thread and thread.get('group_id') == group['id']:
+            message = thread['message_id']
+            prefix = f"https://t.me/{group['username']}" if group.get('username') else f"https://t.me/c/{abs(int(group['id'])) - 10 ** 12}"
+            return f'{prefix}/{message}?thread={message}'
+        if time.monotonic() >= deadline:
+            return None
+        data = {'discussions': collect_discussions(token, chat, group)}
+        candidate = data['discussions'].get(key)
+        if not candidate or candidate.get('group_id') != group['id']:
+            time.sleep(1)
 
 
-def attach_comments(config, token, chat, post_id, markup):
-    """Добавляет кнопку комментариев к уже отправленному посту."""
-    url = discussion_link(config, token, chat, post_id)
-    if not url:
-        print('Комментарии: не дождался автофорварда в группе — кнопку не добавляю.')
-        return markup
-    keyboard = list((markup or {}).get('inline_keyboard') or [])
-    keyboard.append([{'text': 'Комментарии', 'url': url}])
-    result = {'inline_keyboard': keyboard}
-    api(token, 'editMessageReplyMarkup', {'chat_id': config['channel'], 'message_id': post_id, 'reply_markup': result})
-    print('Комментарии: кнопка добавлена.')
-    return result
+def comment_button(markup):
+    return next((button for row in (markup or {}).get('inline_keyboard', [])
+                 for button in row if button.get('text') == 'Комментарии' and button.get('url')), None)
+
+
+def attach_comments(config, token, chat, post_id, markup, discussion_post_id=None):
+    """Idempotent edit: polling and editing may be retried; sending is never retried here."""
+    if not chat.get('linked_chat_id'):
+        return markup, 'unavailable'
+    previous = comment_button(markup)
+    url = previous['url'] if previous else None
+    for attempt in range(1, 4):
+        try:
+            if not url:
+                group = discussion_group(config, token, chat)
+                if not group:
+                    print('Комментарии: добавьте бота администратором в группу обсуждения; затем повторите команду.')
+                    return markup, 'unavailable'
+                if api(token, 'getWebhookInfo', {}).get('url'):
+                    print('Комментарии: установлен webhook. Кнопка отложена; webhook автоматически не удаляется.')
+                    return markup, 'pending'
+                print(f'Комментарии: ищу ветку обсуждения, попытка {attempt}/3…')
+                url = discussion_link(config, token, chat, discussion_post_id or post_id)
+                if not url:
+                    continue
+            keyboard = [[dict(button) for button in row if button.get('text') != 'Комментарии']
+                        for row in (markup or {}).get('inline_keyboard', [])]
+            keyboard = [row for row in keyboard if row]
+            keyboard.append([{'text': 'Комментарии', 'url': url}])
+            result = {'inline_keyboard': keyboard}
+            try:
+                api(token, 'editMessageReplyMarkup', {'chat_id': config['channel'], 'message_id': post_id, 'reply_markup': result})
+            except Rejected as error:
+                if not error.not_modified:
+                    raise
+            print('Комментарии: кнопка установлена.')
+            return result, 'added'
+        except Error as error:
+            print(f'Комментарии: попытка {attempt}/3 не завершена ({error}).')
+            if isinstance(error, Rejected) and error.code in {400, 401, 403, 409}:
+                break
+            if attempt < 3:
+                delay = getattr(error, 'retry_after', None) or 2 * attempt
+                if delay > 10:
+                    break
+                time.sleep(delay)
+    print('Пост опубликован, кнопка комментариев отложена. Повторите ту же команду — пост не будет отправлен заново.')
+    return markup, 'pending'
 
 
 
@@ -459,19 +530,131 @@ def plan(text, preview, cover, markup):
     return result
 
 
-def git_clean():
-    if run('git', 'status', '--porcelain', capture=True):
-        raise Error('В репозитории есть незаписанные изменения. Сначала сохраните их отдельным коммитом.')
+def changed_paths(*options):
+    value = run('git', *options, capture=True)
+    return {name for name in value.split('\0') if name}
+
+
+def require_owned_changes(paths):
     if run('git', 'branch', '--show-current', capture=True) != 'main':
         raise Error('Для публикации переключитесь на ветку main.')
+    changed = (changed_paths('diff', '--name-only', '-z') |
+               changed_paths('diff', '--cached', '--name-only', '-z') |
+               changed_paths('ls-files', '--others', '--exclude-standard', '-z'))
+    unexpected = changed - set(paths)
+    if unexpected:
+        raise Error('Сначала сохраните посторонние изменения отдельным коммитом: ' + ', '.join(sorted(unexpected)))
+
+
+def git_clean():
+    require_owned_changes([])
 
 
 def commit_paths(paths, message):
+    staged = changed_paths('diff', '--cached', '--name-only', '-z')
+    if staged - set(paths):
+        raise Error('В индексе Git есть посторонние изменения; они не будут включены в публикацию.')
     run('git', 'add', '--', *paths)
-    changed = run('git', 'diff', '--cached', '--name-only', capture=True)
-    if changed:
+    if run('git', 'diff', '--cached', '--name-only', capture=True):
         run('git', 'commit', '-m', message)
     return run('git', 'rev-parse', 'HEAD', capture=True)
+
+
+def prepare_content(state, state_path, text, title, web, cover, config):
+    """Journal expected bytes BEFORE changing the checkout; recover partial copies/commits."""
+    slug, identity = state['slug'], state['identity']
+    with tempfile.TemporaryDirectory(prefix='zarisovki-content-') as tmp:
+        stage = Path(tmp)
+        postdir = stage / 'posts' / slug
+        postdir.mkdir(parents=True)
+        (postdir / 'post.txt').write_text(text + '\n', 'utf-8')
+        record = {'title': title, 'date': state['date'], 'identity': identity,
+                  'channel': config['channel'], 'buttons': state['initial_buttons'], 'messages': []}
+        if web:
+            target = stage / 'site/sketches' / slug
+            target.mkdir(parents=True)
+            for name, source in web.items():
+                dest = target / name
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, dest)
+            (target / 'release.txt').write_text(identity + '\n')
+            entry = {'title': title, 'date': state['date'], 'path': f'sketches/{slug}/'}
+            if cover:
+                entry['cover'] = f'sketches/{slug}/' + site_cover(cover, target)
+            catalog = load_json(ROOT / 'site/catalog.json', [])
+            catalog = [item for item in catalog if item.get('path') != entry['path']]
+            save_json(stage / 'site/catalog.json', [entry] + catalog)
+            record['site'] = config['site_url'].rstrip('/') + '/' + entry['path']
+        save_json(postdir / 'publication.json', record)
+        generated = {p.relative_to(stage).as_posix(): p for p in stage.rglob('*') if p.is_file()}
+        if 'files' not in state:
+            state['files'] = {name: {'before': file_hash(ROOT / name) if (ROOT / name).is_file() else None,
+                                     'after': file_hash(source)} for name, source in generated.items()}
+            save_json(state_path, state, private=True)
+        if set(generated) != set(state['files']):
+            raise Error('Набор подготовленных файлов изменился. Проверьте незавершённую публикацию.')
+        paths = list(generated)
+        temporary = [name + '.publish-tmp' for name in paths]
+        require_owned_changes(paths + temporary)
+        # Validate all files before modifying any of them. Never overwrite user edits.
+        for name, source in generated.items():
+            expected = state['files'][name]
+            target = ROOT / name
+            current = file_hash(target) if target.is_file() else None
+            if file_hash(source) != expected['after'] or current not in (expected['before'], expected['after']):
+                raise Error(f'Файл изменился после подготовки: {name}. Автоматически не перезаписываю.')
+        for name, source in generated.items():
+            target = ROOT / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            temp = ROOT / (name + '.publish-tmp')
+            shutil.copyfile(source, temp)
+            temp.replace(target)
+        state['content_commit'] = commit_paths(paths, f'Publish sketch: {title}')
+        save_json(state_path, state, private=True)
+
+
+def finish_record(config, token, chat, record_path, state=None, state_path=None):
+    """The only Telegram mutation here is editing markup, never sending a message."""
+    relative = record_path.relative_to(ROOT).as_posix()
+    require_owned_changes([relative, relative + '.tmp'])
+    record = load_json(record_path)
+    if not isinstance(record, dict):
+        raise Error('Нет записи публикации в posts/. Восстановите её из Git перед повтором.')
+    messages = (state or {}).get('messages') or record.get('messages')
+    if not messages:
+        raise Error('В записи нет подтверждённых сообщений. Сначала продолжите команду публикации.')
+    markup = (state or {}).get('buttons', record.get('buttons'))
+    markup, status = attach_comments(config, token, chat, messages[-1], markup,
+                                     discussion_post_id=messages[0])
+    if state is not None:
+        state['buttons'] = markup
+        state['comments_status'] = status
+        save_json(state_path, state, private=True)
+    record.update(messages=messages, buttons=markup, complete=True,
+                  comments={'status': status, 'message_id': messages[-1], 'discussion_post_id': messages[0]})
+    save_json(record_path, record)
+    commit_paths([relative], f'Record Telegram publication: {record_path.parent.name}')
+    run('git', 'push', 'origin', 'main')
+    if state is not None:
+        state['complete'] = True
+        save_json(state_path, state, private=True)
+    return status
+
+
+def retry_comments(post_id):
+    config, token = load_config(), token_value()
+    candidates = [p for p in (ROOT / 'posts').glob('*/publication.json')
+                  if post_id in (load_json(p).get('messages') or []) and
+                  load_json(p).get('channel', config['channel']) == config['channel']]
+    if len(candidates) != 1:
+        raise Error('Не найдена единственная запись поста в posts/. Проверьте ID и актуальность репозитория.')
+    record_path = candidates[0]
+    record = load_json(record_path)
+    state_path = DATA / 'publications' / (record['identity'] + '.json')
+    state = load_json(state_path)
+    chat = check_bot(config, token)
+    status = finish_record(config, token, chat, record_path, state, state_path)
+    print(f'Пост №{post_id}: комментарии {"готовы" if status == "added" else "ожидают повторной попытки"}. Новых сообщений не отправлено.')
 
 
 def wait_site(url, expected, timeout):
@@ -535,8 +718,17 @@ def publish(args):
                 print('Внимание: произведение займёт больше 50 МиБ на сайте.')
             print('Проверка завершена. Git, сайт, Telegram и видео не изменены.')
             return
-        if state.get('complete'):
-            print('Эта публикация уже отправлена:', ', '.join(map(str, state['messages'])))
+        record_path = ROOT / 'posts' / slug / 'publication.json'
+        record = load_json(record_path, {})
+        if record and record.get('identity') != identity:
+            raise Error('Такой slug уже существует. Выберите другое имя --slug.')
+        if state.get('complete') or record.get('complete'):
+            print('Пост уже опубликован; проверяю только кнопку комментариев и сохранение результата.')
+            if not state:
+                state = {'identity': identity, 'slug': slug, 'date': record['date'],
+                         'messages': record['messages'], 'complete': True}
+            chat = check_bot(config, token_value())
+            finish_record(config, token_value(), chat, record_path, state, state_path)
             return
         token = token_value()
         chat = check_bot(config, token, require_app=bool(web))
@@ -545,7 +737,7 @@ def publish(args):
         video = prepare_video(preview, config, args.no_compress)
         parts = plan(text, video, cover, markup)
         print(f'Сообщений в канал: {len(parts)}. Текст отправляется буквально, без разметки Markdown/HTML.')
-        if not args.yes and input('Опубликовать? [да/НЕТ]: ').strip().lower() not in {'да', 'yes', 'y'}:
+        if not args.yes and input('Опубликовать / продолжить? [да/НЕТ]: ').strip().lower() not in {'да', 'yes', 'y'}:
             print('Отменено. В канал ничего не отправлено.')
             return
         if args.resolve_message is not None:
@@ -559,63 +751,40 @@ def publish(args):
                 raise Error('Нет неопределённой отправки для повтора.')
             state['sending'] = None
             save_json(state_path, state, private=True)
-        git_clean()
         if state.get('sending') is not None:
             raise Error('Предыдущая отправка не подтверждена. Проверьте канал и используйте --resolve-message ID или --retry-unsent.')
         if not state:
+            git_clean()
             run('git', 'pull', '--ff-only', 'origin', 'main')
             git_clean()
-            receipt = ROOT / 'posts' / slug / 'publication.json'
-            if receipt.exists():
-                raise Error('Такой slug уже существует. Старые произведения не перезаписываются. Выберите --slug.')
-            state = {'slug': slug, 'identity': identity, 'date': dt.datetime.now(dt.timezone.utc).isoformat(), 'messages': [], 'sending': None}
+            record = load_json(record_path, {})
+            if record:
+                if record.get('identity') == identity and record.get('complete'):
+                    finish_record(config, token, chat, record_path)
+                    return
+                raise Error('В Git уже есть запись публикации. Не отправляю пост повторно; сначала сверьте журнал и канал.')
+            if web and (ROOT / 'site/sketches' / slug).exists():
+                raise Error('Адрес произведения уже занят. Выберите --slug.')
+            state = {'slug': slug, 'identity': identity, 'date': dt.datetime.now(dt.timezone.utc).isoformat(),
+                     'messages': [], 'sending': None, 'initial_buttons': markup}
             save_json(state_path, state, private=True)
-        postdir = ROOT / 'posts' / slug
+        state.setdefault('initial_buttons', markup)
         if not state.get('content_commit'):
-            paths = [f'posts/{slug}']
-            postdir.mkdir(parents=True, exist_ok=True)
-            (postdir / 'post.txt').write_text(text + '\n', 'utf-8')
-            record = {'title': title, 'date': state['date'], 'identity': identity, 'buttons': markup, 'messages': []}
-            if web:
-                target = ROOT / 'site/sketches' / slug
-                if target.exists():
-                    raise Error('Адрес произведения уже занят. Выберите --slug.')
-                target.mkdir(parents=True)
-                for name, source in web.items():
-                    dest = target / name
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copyfile(source, dest)
-                (target / 'release.txt').write_text(identity + '\n')
-                entry = {'title': title, 'date': state['date'], 'path': f'sketches/{slug}/'}
-                if cover:
-                    entry['cover'] = f'sketches/{slug}/' + site_cover(cover, target)
-                catalog = load_json(ROOT / 'site/catalog.json', [])
-                save_json(ROOT / 'site/catalog.json', [entry] + catalog)
-                record['site'] = config['site_url'].rstrip('/') + '/' + entry['path']
-                paths.extend([f'site/sketches/{slug}', 'site/catalog.json'])
-            save_json(postdir / 'publication.json', record)
-            state['content_commit'] = commit_paths(paths, f'Publish sketch: {title}')
-            save_json(state_path, state, private=True)
+            prepare_content(state, state_path, text, title, web, cover, config)
+        else:
+            relative = record_path.relative_to(ROOT).as_posix()
+            require_owned_changes([relative, relative + '.tmp'])
         if not state.get('pushed'):
             run('git', 'push', 'origin', 'main')
             state['pushed'] = True
             save_json(state_path, state, private=True)
-        if web:
+        if web and len(state.get('messages', [])) < len(parts):
             url = config['site_url'].rstrip('/') + f'/sketches/{slug}/release.txt'
             wait_site(url, identity, args.wait)
+        if len(state.get('messages', [])) < len(parts):
+            prime_comments(config, token, chat)
         send_parts(parts, state, state_path, config, token)
-        if isinstance(chat, dict) and chat.get('linked_chat_id'):
-            markup = attach_comments(config, token, chat, state['messages'][0], markup)
-        # Save a public receipt for recovery on another device. No token or local path.
-        record = load_json(postdir / 'publication.json')
-        record['messages'] = state['messages']
-        record['buttons'] = markup
-        record['complete'] = True
-        save_json(postdir / 'publication.json', record)
-        commit_paths([f'posts/{slug}/publication.json'], f'Record Telegram publication: {slug}')
-        run('git', 'push', 'origin', 'main')
-        state['complete'] = True
-        save_json(state_path, state, private=True)
+        finish_record(config, token, chat, record_path, state, state_path)
         print('Готово. Адреса публикаций:')
         for message_id in state['messages']:
             channel = config['channel']
@@ -626,6 +795,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('source', nargs='?', type=Path, help='ZIP-архив или папка')
     parser.add_argument('--setup', action='store_true', help='Настроить токен и канал локально')
+    parser.add_argument('--retry-comments', type=int, metavar='POST_ID', help='Добавить / восстановить комментарии у существующего поста')
     parser.add_argument('--check', action='store_true', help='Проверить доступ бота к каналу без публикации')
     parser.add_argument('--dry-run', action='store_true', help='Проверить файлы без изменений')
     parser.add_argument('--yes', action='store_true', help='Не спрашивать подтверждение публикации')
@@ -654,6 +824,10 @@ def main():
             chat = check_bot(config, token, require_app=True)
             check_comments(config, token, chat)
             check_site(config)
+        elif args.retry_comments is not None:
+            if args.source or args.retry_comments < 1:
+                raise Error('--retry-comments требует положительный ID поста и не принимает архив.')
+            retry_comments(args.retry_comments)
         elif args.source:
             if args.wait < 0 or (args.resolve_message is not None and args.resolve_message < 1):
                 raise Error('Некорректное время ожидания или ID сообщения.')

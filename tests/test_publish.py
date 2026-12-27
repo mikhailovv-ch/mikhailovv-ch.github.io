@@ -171,7 +171,7 @@ class GitIntegrationTests(unittest.TestCase):
             with patch.object(p, 'ROOT', root), patch.object(p, 'DATA', Path(tmp) / 'state'), \
                  patch.object(p, 'load_config', return_value=cfg), \
                  patch.object(p, 'token_value', return_value='hidden'), \
-                 patch.object(p, 'check_bot'), patch.object(p, 'check_site'), patch.object(p, 'wait_site') as wait, \
+                 patch.object(p, 'check_bot', return_value={'id': -1001}), patch.object(p, 'check_site'), patch.object(p, 'wait_site') as wait, \
                  patch.object(p, 'api', return_value={'message_id': 15}) as api:
                 p.publish(args(source))
                 p.publish(args(source))
@@ -183,8 +183,8 @@ class GitIntegrationTests(unittest.TestCase):
                 self.assertTrue(receipt['complete'])
                 self.assertEqual(receipt['messages'], [15])
                 self.assertEqual(git('status', '--porcelain').stdout, b'')
-                # New device, same archive: public receipt prevents a duplicate.
-                with patch.object(p, 'DATA', Path(tmp) / 'other-device'), self.assertRaises(p.Error):
+                # New device, same archive: resume the recorded post, never resend.
+                with patch.object(p, 'DATA', Path(tmp) / 'other-device'):
                     p.publish(args(source))
                 self.assertEqual(api.call_count, 1)
 
