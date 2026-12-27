@@ -9,6 +9,12 @@
           "text": "Открыть зарисовку",
           "url": "https://t.me/mikhailovv_ch_bot?startapp=dekabrskie-obnovleniya"
         }
+      ],
+      [
+        {
+          "text": "Комментарии",
+          "url": "https://t.me/c/5739688321/57?thread=57"
+        }
       ]
     ]
   },
@@ -16,5 +22,10 @@
     49
   ],
   "site": "https://mikhailovv-ch.github.io/sketches/dekabrskie-obnovleniya/",
-  "complete": true
+  "complete": true,
+  "comments": {
+    "status": "added",
+    "message_id": 49,
+    "discussion_post_id": 49
+  }
 }
