@@ -624,6 +624,13 @@ def finish_record(config, token, chat, record_path, state=None, state_path=None)
     if not messages:
         raise Error('В записи нет подтверждённых сообщений. Сначала продолжите команду публикации.')
     markup = (state or {}).get('buttons', record.get('buttons'))
+    if markup:
+        # Upgrade legacy receipts too: retrying must preserve the default CTA style.
+        prefix = f"https://t.me/{config['bot_username']}?startapp="
+        markup = {'inline_keyboard': [
+            [dict(button, style='primary') if button.get('url', '').startswith(prefix)
+             else dict(button) for button in row]
+            for row in markup.get('inline_keyboard', [])]}
     markup, status = attach_comments(config, token, chat, messages[-1], markup,
                                      discussion_post_id=messages[0])
     if state is not None:
