@@ -1,0 +1,17 @@
+{
+  "title": "Декабрьские обновления",
+  "date": "2026-12-27T04:07:14.937236+00:00",
+  "identity": "41de1a5a04485df26aeae2435376b6e025d0e364572e8e443874513657b4617f",
+  "buttons": {
+    "inline_keyboard": [
+      [
+        {
+          "text": "Открыть зарисовку",
+          "url": "https://t.me/mikhailovv_ch_bot?startapp=dekabrskie-obnovleniya"
+        }
+      ]
+    ]
+  },
+  "messages": [],
+  "site": "https://mikhailovv-ch.github.io/sketches/dekabrskie-obnovleniya/"
+}
